@@ -1,39 +1,14 @@
-# AI Attendance System - School Fields, Reports and Notifications
+# AI Attendance System - Fixed Version
 
-This Streamlit Cloud-compatible app supports:
+This version fixes the SQLite attendance table creation issue.
 
-- Admin login
-- Class creation
-- Subject/session creation
-- Detailed student registration
-- Parent/guardian phone and email fields
-- Student enrollment photo using laptop webcam
-- Optional image upload for enrollment
-- Attendance marking by class and subject/session
-- Absentee finalization
-- Parent absentee notification message generation
-- Reports by period, custom date range, class, subject and status
-- Attendance CSV export
-- Parent notification CSV export
+Upload/replace these files in GitHub:
+- app.py
+- requirements.txt
+- README.md
+- .gitignore
 
-## Default login
+Then in Streamlit Cloud:
+Manage app → Clear cache and reboot
 
-Username: admin  
-Password: admin123
-
-## Notification logic
-
-Absent notifications are generated after:
-1. Marking present students.
-2. Clicking "Mark remaining enrolled students as absent".
-3. Clicking "Generate absent notification list for parents".
-
-This prototype generates exportable notification messages. Actual SMS/WhatsApp/email sending requires Twilio, WhatsApp Business API, or SMTP email setup.
-
-## Recommended image workflow
-
-Use the laptop webcam for both:
-1. Student database entry.
-2. Attendance marking.
-
-This keeps image quality, distance, and lighting more consistent.
+If the older broken database was already created, delete/reset app data if needed. On Streamlit Cloud, Clear cache and reboot is usually enough.

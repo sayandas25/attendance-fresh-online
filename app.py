@@ -88,12 +88,15 @@ def init_db():
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         student_id INTEGER NOT NULL,
         class_id INTEGER NOT NULL,
+        subject_id INTEGER,
         attendance_date TEXT NOT NULL,
         attendance_time TEXT NOT NULL,
         status TEXT NOT NULL,
         confidence REAL,
         source TEXT,
         created_at TEXT NOT NULL,
+        notification_status TEXT DEFAULT 'Not generated',
+        notification_time TEXT,
         UNIQUE(student_id, class_id, attendance_date, subject_id)
     )
     """)
