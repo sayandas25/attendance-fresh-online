@@ -12,9 +12,6 @@ from PIL import Image
 import plotly.express as px
 
 
-# ============================================================
-# App paths
-# ============================================================
 APP_DIR = Path(__file__).parent
 DATA_DIR = APP_DIR / "data"
 FACE_DIR = DATA_DIR / "student_faces"
@@ -24,9 +21,6 @@ DATA_DIR.mkdir(exist_ok=True)
 FACE_DIR.mkdir(exist_ok=True)
 
 
-# ============================================================
-# Database
-# ============================================================
 def get_conn():
     return sqlite3.connect(DB_PATH, check_same_thread=False)
 
@@ -124,24 +118,14 @@ def authenticate(username, password):
     return None
 
 
-# ============================================================
-# Simple online-compatible face/image matching
-# No dlib, no face-recognition, no OpenCV
-# ============================================================
 def make_face_descriptor(image: Image.Image):
     """
-    Online-compatible descriptor using PIL + NumPy only.
-
-    Best for prototype testing:
-    - one face per image
-    - face centered
-    - similar lighting for enrollment and attendance
-    - laptop webcam capture
+    Lightweight Streamlit Cloud-compatible descriptor.
+    Best for one clear centered face at a time.
     """
     img = image.convert("L")
     w, h = img.size
 
-    # Central crop works well for webcam-style face photos
     left = int(w * 0.22)
     right = int(w * 0.78)
     top = int(h * 0.12)
@@ -153,12 +137,10 @@ def make_face_descriptor(image: Image.Image):
     arr = np.array(crop).astype("float32")
     arr = (arr - arr.mean()) / (arr.std() + 1e-6)
 
-    # Combine pixel vector with simple profiles
     row_profile = arr.mean(axis=1)
     col_profile = arr.mean(axis=0)
     vec = np.concatenate([arr.flatten(), row_profile, col_profile]).astype("float32")
     vec = vec / (np.linalg.norm(vec) + 1e-6)
-
     return vec
 
 
@@ -238,13 +220,9 @@ def identify_student(class_id, image, threshold=0.56):
 
     if best_score >= threshold:
         return best, best_score, f"Matched with confidence score {best_score:.3f}."
-    else:
-        return None, best_score, f"No confident match. Best score was {best_score:.3f}."
+    return None, best_score, f"No confident match. Best score was {best_score:.3f}."
 
 
-# ============================================================
-# Data helpers
-# ============================================================
 def add_class(class_name, section):
     conn = get_conn()
     conn.execute(
@@ -354,12 +332,9 @@ def attendance_report(start_date, end_date):
     return df
 
 
-# ============================================================
-# UI
-# ============================================================
 def login_screen():
     st.title("AI Attendance System")
-    st.caption("Fresh Streamlit Cloud version using laptop webcam/photo capture")
+    st.caption("Streamlit Cloud version using laptop webcam/photo capture")
 
     with st.form("login"):
         username = st.text_input("Username", value="admin")
@@ -428,33 +403,87 @@ def admin_page():
 
     with tab2:
         class_id, class_label = class_selector()
-        with st.form("student_form"):
+
+        st.info(
+            "Recommended: use the laptop webcam for database entry if attendance will also use the same webcam. "
+            "This keeps camera quality, resolution, angle, and lighting more consistent."
+        )
+
+        with st.form("student_details_form"):
             student_code = st.text_input("Student ID / Roll number")
             full_name = st.text_input("Student full name")
             guardian_contact = st.text_input("Guardian contact")
             email = st.text_input("Email")
-            photo = st.file_uploader("Upload one clear front-facing face photo", type=["jpg", "jpeg", "png"])
-            submit_student = st.form_submit_button("Register student")
+            save_details = st.form_submit_button("Save student details")
 
-        if submit_student:
-            if not class_id or not student_code or not full_name or not photo:
-                st.error("Class, student ID, name, and photo are required.")
+        if save_details:
+            if not class_id or not student_code.strip() or not full_name.strip():
+                st.error("Class, student ID, and student name are required.")
             else:
-                image = Image.open(photo)
-                ok, msg = enroll_student(
-                    student_code.strip(),
-                    full_name.strip(),
-                    class_id,
-                    guardian_contact.strip(),
-                    email.strip(),
-                    image
-                )
-                if ok:
-                    st.success(msg)
-                else:
-                    st.error(msg)
+                st.session_state.pending_student = {
+                    "student_code": student_code.strip(),
+                    "full_name": full_name.strip(),
+                    "guardian_contact": guardian_contact.strip(),
+                    "email": email.strip(),
+                    "class_id": class_id,
+                }
+                st.success("Student details saved. Now capture or upload the enrollment photo below.")
 
-        st.caption("For this online prototype, use one clear face photo per student.")
+        pending = st.session_state.get("pending_student", None)
+
+        if pending:
+            st.subheader("Enrollment photo")
+            st.write(f"Student: **{pending['student_code']} - {pending['full_name']}**")
+
+            image_source = st.radio(
+                "Choose image source for database entry",
+                ["Use laptop webcam", "Upload image"],
+                horizontal=True,
+                key="enrollment_image_source"
+            )
+
+            enrollment_image = None
+
+            if image_source == "Use laptop webcam":
+                cam_photo = st.camera_input(
+                    "Take one clear front-facing student photo",
+                    key="student_enrollment_camera"
+                )
+                if cam_photo:
+                    enrollment_image = Image.open(cam_photo)
+            else:
+                uploaded_photo = st.file_uploader(
+                    "Upload one clear front-facing student photo",
+                    type=["jpg", "jpeg", "png"],
+                    key="student_enrollment_upload"
+                )
+                if uploaded_photo:
+                    enrollment_image = Image.open(uploaded_photo)
+
+            if enrollment_image:
+                st.image(enrollment_image, caption="Enrollment image", use_container_width=True)
+
+                if st.button("Register student with this image"):
+                    ok, msg = enroll_student(
+                        pending["student_code"],
+                        pending["full_name"],
+                        pending["class_id"],
+                        pending["guardian_contact"],
+                        pending["email"],
+                        enrollment_image
+                    )
+                    if ok:
+                        st.success(msg)
+                        del st.session_state.pending_student
+                        st.rerun()
+                    else:
+                        st.error(msg)
+
+            if st.button("Clear temporary student details"):
+                del st.session_state.pending_student
+                st.rerun()
+
+        st.caption("For best matching, enroll and test one clear centered face at a time.")
 
     with tab3:
         df = get_students()
@@ -543,12 +572,12 @@ def system_page():
     st.write("Face matching engine: PIL + NumPy descriptor")
     st.write("Database:", str(DB_PATH))
     st.info("""
-    This fresh version avoids dlib, face-recognition, and OpenCV, so it should deploy easily on Streamlit Cloud.
+    This version allows student enrollment from the laptop webcam or image upload.
 
-    For best testing:
-    1. Register one student with a clear webcam/photo image.
-    2. Mark attendance using a similar clear single-face webcam image.
-    3. Use one student at a time.
+    Recommended workflow:
+    1. Register student using the laptop webcam.
+    2. Mark attendance using the same laptop webcam.
+    3. Keep face centered and lighting similar.
     """)
 
 
